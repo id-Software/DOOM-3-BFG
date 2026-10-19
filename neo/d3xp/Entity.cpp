@@ -251,24 +251,9 @@ void idGameEdit::ParseSpawnArgsToRenderEntity( const idDict *args, renderEntity_
 	} else {
 		renderEntity->bounds.Zero();
 	}
-	if ( renderEntity->hModel ) {
-		int sizeOnScreen=args->GetInt("LOD_0",-1);
-		if ( sizeOnScreen >= 0 && sizeOnScreen <= 100 ) {
-			renderEntity->hModel->LODSetLODThreshold(0,sizeOnScreen);
-		}
-		sizeOnScreen=args->GetInt("LOD_1",-1);
-		if ( sizeOnScreen >= 0 && sizeOnScreen <= 100 ) {
-			renderEntity->hModel->LODSetLODThreshold(1,sizeOnScreen);
-		}
-		sizeOnScreen=args->GetInt("LOD_2",-1);
-		if ( sizeOnScreen >= 0 && sizeOnScreen <= 100 ) {
-			renderEntity->hModel->LODSetLODThreshold(2,sizeOnScreen);
-		}
-		sizeOnScreen=args->GetInt("LOD_3",-1);
-		if ( sizeOnScreen >= 0 && sizeOnScreen <= 100 ) {
-			renderEntity->hModel->LODSetLODThreshold(3,sizeOnScreen);
-		}
-
+	idList<idVec2>threshold = args->GetVec2List("lod_thresholds");
+	for (int i =0; i < threshold.Num(); i++) {
+		renderEntity->hModel->LODsSetThreshold(i,threshold[i].x,threshold[i].y);
 	}
 
 	temp = args->GetString( "skin" );

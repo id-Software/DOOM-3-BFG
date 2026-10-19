@@ -147,15 +147,14 @@ public:
 };
 
 typedef struct modelLOD_s {
-	int		threshold;
-	int		surfNum;
-	int *	surfaces;
-	modelLOD_s() {threshold=0;surfNum=0;surfaces=NULL;}
+	idVec2 threshold = idVec2(0.0f, 0.0f);
+	int		surfNum = 0;
+	int *	surfaces = NULL;
 }modelLOD_t;
 
 class idSort_LOD : public idSort_Quick< modelLOD_t, idSort_LOD > {
 public:
-	int Compare( const  modelLOD_t & a, const  modelLOD_t & b ) const { return b.threshold - a.threshold; }
+	int Compare( const  modelLOD_t & a, const  modelLOD_t & b ) const { return b.threshold.x - a.threshold.x; }
 };
 
 
@@ -315,18 +314,18 @@ public:
 	virtual bool				ModelHasShadowCastingSurfaces() const { return true; };
 
 	//find LOD  by distance
-	virtual int					LODByDistance(const idVec3 &dist ) const {return 0;};
+	virtual int					LODsByDistance(const idVec3 &dist ) const {return 0;};
 
 	// returns the number of surfaces for LOD
-	virtual int					LODNumSurfaces(int lod=0) const {return NumSurfaces();};
+	virtual int					LODsNumSurfaces(int lod=0) const {return NumSurfaces();};
 
 	// get a pointer to a surface
-	virtual const modelSurface_t *LODSurface( int surfaceNum , int lod=0) const {return Surface( surfaceNum );};
+	virtual const modelSurface_t *LODsSurface( int surfaceNum , int lod=0) const {return Surface( surfaceNum );};
 
 	// get a pointer to a surface
-	virtual int LODSurfaceId( int surfaceNum , int lod=0) const {return surfaceNum;};
+	virtual int LODsSurfaceId(int surfaceNum , int lod=0) const {return surfaceNum;};
 
-	virtual void LODSetLODThreshold( int lod, int distance ) {};
+	virtual void LODsSetThreshold(  int lod,  int min,  int max  ) {};
 
 };
 

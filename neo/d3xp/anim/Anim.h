@@ -2,9 +2,9 @@
 ===========================================================================
 
 Doom 3 BFG Edition GPL Source Code
-Copyright (C) 1993-2012 id Software LLC, a ZeniMax Media company. 
+Copyright (C) 1993-2012 id Software LLC, a ZeniMax Media company.
 
-This file is part of the Doom 3 BFG Edition GPL Source Code ("Doom 3 BFG Edition Source Code").  
+This file is part of the Doom 3 BFG Edition GPL Source Code ("Doom 3 BFG Edition Source Code").
 
 Doom 3 BFG Edition Source Code is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -153,7 +153,7 @@ typedef enum {
 	FC_DISABLE_LEG_IK,
 	FC_RECORDDEMO,
 	FC_AVIGAME
-	, FC_LAUNCH_PROJECTILE, 
+	, FC_LAUNCH_PROJECTILE,
 	FC_TRIGGER_FX,
 	FC_START_EMITTER,
 	FC_STOP_EMITTER,
@@ -221,7 +221,7 @@ public:
 	void					IncreaseRefs() const;
 	void					DecreaseRefs() const;
 	int						NumRefs() const;
-	
+
 	void					CheckModelHierarchy( const idRenderModel *model ) const;
 	void					GetInterpolatedFrame( frameBlend_t &frame, idJointQuat *joints, const int *index, int numIndexes ) const;
 	void					GetSingleFrame( int framenum, idJointQuat *joints, const int *index, int numIndexes ) const;
@@ -334,13 +334,13 @@ private:
 	bool						ParseAnim( idLexer &src, int numDefaultAnims );
 
 private:
-	idVec3						offset;
-	idList<jointInfo_t, TAG_ANIM>			joints;
-	idList<int, TAG_ANIM>					jointParents;
-	idList<int, TAG_ANIM>					channelJoints[ ANIM_NumAnimChannels ];
-	idRenderModel *				modelHandle;
-	idList<idAnim *, TAG_ANIM>			anims;
-	const idDeclSkin *			skin;
+	idVec3							offset;
+	idList<jointInfo_t, TAG_ANIM>	joints;
+	idList<int, TAG_ANIM>			jointParents;
+	idList<int, TAG_ANIM>			channelJoints[ ANIM_NumAnimChannels ];
+	idRenderModel *					modelHandle;
+	idList<idAnim *, TAG_ANIM>		anims;
+	const idDeclSkin *				skin;
 };
 
 /*

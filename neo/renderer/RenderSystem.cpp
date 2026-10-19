@@ -261,8 +261,10 @@ static void R_CheckCvars() {
 	if ( r_multiSamples.IsModified() ) {
 		if ( r_multiSamples.GetInteger() > 0 ) {
 			qglEnable( GL_MULTISAMPLE_ARB );
+			qglEnable( GL_SAMPLE_ALPHA_TO_COVERAGE_ARB );
 		} else {
 			qglDisable( GL_MULTISAMPLE_ARB );
+			qglDisable( GL_SAMPLE_ALPHA_TO_COVERAGE_ARB );
 		}
 	}
 

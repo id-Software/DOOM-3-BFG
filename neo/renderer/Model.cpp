@@ -469,7 +469,8 @@ bool idRenderModelStatic::LoadBinaryModel( idFile * file, const ID_TIME_T source
 	file->ReadBig( numLODs );
 	lods.SetNum(numLODs);
 	for ( int i = 0; i < numLODs; i++ ) {
-		file->ReadBig(lods[i].threshold);
+		file->ReadBig(lods[i].threshold.x);
+		file->ReadBig(lods[i].threshold.y);
 		file->ReadBig(lods[i].surfNum);
 		lods[i].surfaces = (int * ) R_StaticAlloc(lods[i].surfNum*sizeof(int), TAG_MODEL);
 		for ( int j = 0; j < lods[i].surfNum; j++ ) {
@@ -624,7 +625,8 @@ void idRenderModelStatic::WriteBinaryModel( idFile * file, ID_TIME_T *_timeStamp
 	//LOD
 	file->WriteBig( lods.Num() );
 	for ( int i = 0; i < lods.Num(); i++ ) {
-		file->WriteBig(lods[i].threshold);
+		file->WriteBig(lods[i].threshold.x);
+		file->WriteBig(lods[i].threshold.y);
 		file->WriteBig(lods[i].surfNum);
 		for ( int j = 0; j < lods[i].surfNum; j++ ) {
 			file->WriteBig(lods[i].surfaces[j]);
@@ -2266,7 +2268,7 @@ bool idRenderModelStatic::LoadLWO( const char *fileName ) {
 	lwObject *lwo;
 
 	lwo = lwGetObject( fileName, &failID, &failPos );
-	if ( lwo == NULL ) {
+ 	if ( lwo == NULL ) {
 		return false;
 	}
 
@@ -2751,7 +2753,7 @@ bool idRenderModelStatic::ConvertLWOToModelSurfacesLOD(const struct st_lwObject 
 		val = *sizeToLodMap.GetIndex(i);
 		lods[val].surfaces = (int * ) R_StaticAlloc(lods[val].surfNum*sizeof(int), TAG_MODEL);
 		lods[val].surfNum = 0;
-		lods[val].threshold = key*key;
+		lods[val].threshold.x = key*key;
 	}
 
 	for (int i =0 ; i<LODSurfMap.Num();i++) {
@@ -2762,6 +2764,10 @@ bool idRenderModelStatic::ConvertLWOToModelSurfacesLOD(const struct st_lwObject 
 		}
 	}
 	lods.SortWithTemplate(idSort_LOD());
+	lods[0].threshold.y=10000;
+	for (int i = 1; i<lods.Num(); i++) {
+		lods[i].threshold.y=lods[i-1].threshold.x;
+	}
 	surfaces.SetNum(modelSurfaceMap.Num());
 	for (int i =0 ; i<modelSurfaceMap.Num();i++) {
 		modelSurface_t * surface=*modelSurfaceMap.GetIndex(i);
@@ -2773,57 +2779,77 @@ bool idRenderModelStatic::ConvertLWOToModelSurfacesLOD(const struct st_lwObject 
 	return true;
 }
 
-int	idRenderModelStatic::LODByDistance(const idVec3 &dist) const {
-	if (lods.Num()<=1) {
+int idRenderModelStatic::LODsByDistance(const idVec3 &dist) const {
+	const int numLods = lods.Num();
+	if (numLods <= 1) {
 		return 0;
 	}
-	//bounds.GetCenter()-dist;
-	const float distanceSqr = (bounds.GetCenter()-dist).LengthSqr();
-	float  ScreenRelativeSize = 2500.0f * avgSize/(distanceSqr+0.01f);
-
-	for (int i = 0; i < lods.Num(); i++) {
-		if (ScreenRelativeSize > lods[i].threshold ) {
-			//return (i > 0) ? i - 1 : 0;
-			return i;
+	const float distanceSqr = (bounds.GetCenter() - dist).LengthSqr();
+	float ScreenRelativeSize = 2500.0f * avgSize / (distanceSqr + 0.01f);
+	ScreenRelativeSize = (ScreenRelativeSize<10000.0f) ? ScreenRelativeSize : 10000.0f;
+	const modelLOD_t * lodPtr = lods.Ptr();
+	int retVal = 0;
+	for (int i = 0; i < numLods; i++) {
+		const idVec2 &th = lodPtr[i].threshold;
+		if (ScreenRelativeSize > th.x &&  ScreenRelativeSize <= th.y) {
+			retVal |= 1 << i;
 		}
 	}
-	return -1;
+	return (retVal == 0) ? -1 : retVal;
 }
 
-int	idRenderModelStatic::LODNumSurfaces(int lod) const {
+int	idRenderModelStatic::LODsNumSurfaces(int lod) const {
 	if (lods.Num()<=1) {
 		return NumSurfaces();
 	}
-	if (lod>lods.Num()){
-		return -1;
+	int retVal = 0;
+	for (int i = 0; i < lods.Num(); i++) {
+		if (lod&(1<<i)) {
+			retVal += lods[i].surfNum;
+		}
 	}
-	return lods[lod].surfNum;
+	return (retVal==0)?-1:retVal;
 };
 
-const modelSurface_t * idRenderModelStatic::LODSurface( int surfaceNum , int lod) const {
+const modelSurface_t * idRenderModelStatic::LODsSurface( int surfaceNum , int lod) const {
 	if (lods.Num()<=1) {
 		return Surface(surfaceNum);
 	}
-	if (lod>lods.Num()){
-		return NULL;
+	int surfIdx = surfaceNum;
+	for (int i = 0; i < lods.Num(); i++) {
+		if (lod&(1<<i)) {
+			if (surfIdx<lods[i].surfNum) {
+				return &surfaces[lods[i].surfaces[surfIdx]];
+			}else {
+				surfIdx -= lods[i].surfNum;
+			}
+		}
 	}
-	int surfIdx = lods[lod].surfaces[surfaceNum];
-	return &surfaces[surfIdx];
+	return NULL;
 };
 
-
-int idRenderModelStatic::LODSurfaceId( int surfaceNum , int lod) const {
+int idRenderModelStatic::LODsSurfaceId( int surfaceNum , int lod) const {
 	if (lods.Num()<=1) {
 		return surfaceNum;
 	}
-	if (lod>lods.Num()){
-		return -1;
+	int surfIdx = surfaceNum;
+	for (int i = 0; i < lods.Num(); i++) {
+		if (lod&(1<<i)) {
+			if (surfIdx<lods[i].surfNum) {
+				return lods[i].surfaces[surfIdx];
+			}else {
+				surfIdx -= lods[i].surfNum;
+			}
+		}
 	}
-	return lods[lod].surfaces[surfaceNum];
+	return -1;
 };
 
-void idRenderModelStatic::LODSetLODThreshold( int lod, int distance ) {
-	if (lods.Num()>=lod) {
-		lods[lod].threshold = distance*distance;
+void idRenderModelStatic::LODsSetThreshold( int lod, int min, int max ) {
+	if (lods.Num()>lod) {
+		min = (min<0)||(min>100)?-1:min;
+		max = (max<0)||(max>100)?-1:max;
+		lods[lod].threshold.x = min*min;
+		lods[lod].threshold.y = max*max;
 	}
 }

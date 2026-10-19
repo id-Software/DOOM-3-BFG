@@ -2,9 +2,9 @@
 ===========================================================================
 
 Doom 3 BFG Edition GPL Source Code
-Copyright (C) 1993-2012 id Software LLC, a ZeniMax Media company. 
+Copyright (C) 1993-2012 id Software LLC, a ZeniMax Media company.
 
-This file is part of the Doom 3 BFG Edition GPL Source Code ("Doom 3 BFG Edition Source Code").  
+This file is part of the Doom 3 BFG Edition GPL Source Code ("Doom 3 BFG Edition Source Code").
 
 Doom 3 BFG Edition Source Code is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -66,7 +66,7 @@ private:
 
 /*
 ================================================
-idSort_KeyValue 
+idSort_KeyValue
 ================================================
 */
 class idSort_KeyValue : public idSort_Quick< idKeyValue, idSort_KeyValue > {
@@ -125,6 +125,7 @@ public:
 	idVec4				GetVec4( const char *key, const char *defaultString = NULL ) const;
 	idAngles			GetAngles( const char *key, const char *defaultString = NULL ) const;
 	idMat3				GetMatrix( const char *key, const char *defaultString = NULL ) const;
+	idList<idVec2>		GetVec2List( const char *key, const char *defaultString = NULL ) const;
 
 	bool				GetString( const char *key, const char *defaultString, const char **out ) const;
 	bool				GetString( const char *key, const char *defaultString, idStr &out ) const;
@@ -139,6 +140,7 @@ public:
 	bool				GetVec4( const char *key, const char *defaultString, idVec4 &out ) const;
 	bool				GetAngles( const char *key, const char *defaultString, idAngles &out ) const;
 	bool				GetMatrix( const char *key, const char *defaultString, idMat3 &out ) const;
+	bool				GetVec2List( const char *key, const char *defaultString, idList<idVec2> &out ) const;
 
 	int					GetNumKeyVals() const;
 	const idKeyValue *	GetKeyVal( int index ) const;
@@ -331,6 +333,11 @@ ID_INLINE idAngles idDict::GetAngles( const char *key, const char *defaultString
 ID_INLINE idMat3 idDict::GetMatrix( const char *key, const char *defaultString ) const {
 	idMat3 out;
 	GetMatrix( key, defaultString, out );
+	return out;
+}
+ID_INLINE idList<idVec2> idDict::GetVec2List( const char *key, const char *defaultString ) const {
+	idList<idVec2> out;
+	GetVec2List( key, defaultString, out );
 	return out;
 }
 

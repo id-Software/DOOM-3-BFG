@@ -1732,6 +1732,7 @@ DRAW INTERACTIONS
 
 ==============================================================================================
 */
+
 /*
 ==================
 RB_DrawInteractions
@@ -2049,6 +2050,14 @@ static int RB_DrawShaderPasses( const drawSurf_t * const * const drawSurfs, cons
 					continue;
 				}
 				renderLog.OpenBlock( "New Shader Stage" );
+//MF
+				// set privatePolygonOffset if necessary
+				if ( pStage->privatePolygonOffset ) {
+					GL_PolygonOffset( r_offsetFactor.GetFloat(), r_offsetUnits.GetFloat() * pStage->privatePolygonOffset );
+					stageGLState |= GLS_POLYGON_OFFSET;
+				}
+
+
 				GL_State( stageGLState );
 
 
@@ -2102,6 +2111,11 @@ static int RB_DrawShaderPasses( const drawSurf_t * const * const drawSurfs, cons
 
 				GL_SelectTexture( 0 );
 				renderProgManager.Unbind();
+//MF
+				// unset privatePolygonOffset if necessary
+				if ( pStage->privatePolygonOffset ) {
+					GL_PolygonOffset( r_offsetFactor.GetFloat(), r_offsetUnits.GetFloat() * shader->GetPolygonOffset() );
+				}
 
 				renderLog.CloseBlock();
 				continue;
@@ -2318,7 +2332,6 @@ static void RB_BlendLight( const drawSurf_t *drawSurfs, const drawSurf_t *drawSu
 		lightColor[2] = regs[ stage->color.registers[2] ];
 		lightColor[3] = regs[ stage->color.registers[3] ];
 		GL_Color( lightColor );
-
 		RB_T_BlendLight( drawSurfs, vLight );
 		RB_T_BlendLight( drawSurfs2, vLight );
 	}

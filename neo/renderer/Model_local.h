@@ -69,7 +69,7 @@ public:
 	virtual void				Print() const;
 	virtual void				List() const;
 	virtual size_t				Memory() const;
-	virtual ID_TIME_T				Timestamp() const;
+	virtual ID_TIME_T			Timestamp() const;
 	virtual int					NumSurfaces() const;
 	virtual int					NumBaseSurfaces() const;
 	virtual const modelSurface_t *Surface( int surfaceNum ) const;
@@ -113,11 +113,11 @@ public:
 	bool						FindSurfaceWithId( int id, int &surfaceNum ) const;
 
 	//find LOD  by distance
-	virtual int						LODByDistance(const idVec3 &dist ) const;
-	virtual int						LODNumSurfaces(int lod=0) const ;
-	virtual const modelSurface_t *	LODSurface( int surfaceNum , int lod=0) const;
-	virtual int						LODSurfaceId ( int surfaceNum , int lod=0) const;
-	virtual void LODSetLODThreshold( int lod, int distance );
+	virtual int						LODsByDistance(const idVec3 &dist ) const;
+	virtual int						LODsNumSurfaces(int lod=0) const ;
+	virtual const modelSurface_t *	LODsSurface( int surfaceNum , int lod=0) const;
+	virtual int						LODsSurfaceId ( int surfaceNum , int lod=0) const;
+	virtual void					LODsSetThreshold( int lod, int min, int max );
 public:
 	idList<modelLOD_t,TAG_MODEL>		lods;
 	idList<modelSurface_t, TAG_MODEL>	surfaces;

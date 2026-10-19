@@ -2,9 +2,9 @@
 ===========================================================================
 
 Doom 3 BFG Edition GPL Source Code
-Copyright (C) 1993-2012 id Software LLC, a ZeniMax Media company. 
+Copyright (C) 1993-2012 id Software LLC, a ZeniMax Media company.
 
-This file is part of the Doom 3 BFG Edition GPL Source Code ("Doom 3 BFG Edition Source Code").  
+This file is part of the Doom 3 BFG Edition GPL Source Code ("Doom 3 BFG Edition Source Code").
 
 Doom 3 BFG Edition Source Code is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -1366,7 +1366,7 @@ cm_polygon_t *idCollisionModelManagerLocal::TryMergePolygons( cm_model_t *model,
 	// check if the new polygon would still be convex
 	edgeNum = p1->edges[p1BeforeShare];
 	edge = model->edges + abs(edgeNum);
-	delta = model->vertices[edge->vertexNum[INT32_SIGNBITNOTSET(edgeNum)]].p - 
+	delta = model->vertices[edge->vertexNum[INT32_SIGNBITNOTSET(edgeNum)]].p -
 					model->vertices[edge->vertexNum[INT32_SIGNBITSET(edgeNum)]].p;
 	normal = p1->plane.Normal().Cross( delta );
 	normal.Normalize();
@@ -2282,7 +2282,7 @@ idCollisionModelManagerLocal::GetVertex
 int idCollisionModelManagerLocal::GetVertex( cm_model_t *model, const idVec3 &v, int *vertexNum ) {
 	int i, hashKey, vn;
 	idVec3 vert, *p;
-	
+
 	for (i = 0; i < 3; i++) {
 		if ( idMath::Fabs(v[i] - idMath::Rint(v[i])) < INTEGRAL_EPSILON )
 			vert[i] = idMath::Rint(v[i]);
@@ -3340,6 +3340,10 @@ cm_model_t *idCollisionModelManagerLocal::LoadRenderModel( const char *fileName 
 		if ( collisionSurface && !( surf->shader->GetSurfaceFlags() & SURF_COLLISION ) ) {
 			continue;
 		}
+
+		if (!( surf->shader->GetContentFlags() & CONTENTS_SOLID)) {
+			continue;
+		}
 		// get max verts and edges
 		model->maxVertices += surf->geometry->numVerts;
 		model->maxEdges += surf->geometry->numIndexes;
@@ -3364,6 +3368,10 @@ cm_model_t *idCollisionModelManagerLocal::LoadRenderModel( const char *fileName 
 		}
 		// if the model has a collision surface and this surface is not a collision surface
 		if ( collisionSurface && !( surf->shader->GetSurfaceFlags() & SURF_COLLISION ) ) {
+			continue;
+		}
+
+		if (!( surf->shader->GetContentFlags() & CONTENTS_SOLID)) {
 			continue;
 		}
 
@@ -3641,7 +3649,7 @@ void idCollisionModelManagerLocal::BuildModels( const idMapFile *mapFile ) {
 
 		// write the collision models to a file
 		WriteCollisionModelsToFile( mapFile->GetName(), 0, numModels, mapFile->GetGeometryCRC() );
-	} 
+	}
 
 	timer.Stop();
 

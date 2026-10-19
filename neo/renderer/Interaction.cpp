@@ -2,9 +2,9 @@
 ===========================================================================
 
 Doom 3 BFG Edition GPL Source Code
-Copyright (C) 1993-2012 id Software LLC, a ZeniMax Media company. 
+Copyright (C) 1993-2012 id Software LLC, a ZeniMax Media company.
 
-This file is part of the Doom 3 BFG Edition GPL Source Code ("Doom 3 BFG Edition Source Code").  
+This file is part of the Doom 3 BFG Edition GPL Source Code ("Doom 3 BFG Edition Source Code").
 
 Doom 3 BFG Edition Source Code is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -159,7 +159,7 @@ The resulting surface will be a subset of the original triangles,
 it will never clip triangles, but it may cull on a per-triangle basis.
 ====================
 */
-static srfTriangles_t *R_CreateInteractionLightTris( const idRenderEntityLocal *ent, 
+static srfTriangles_t *R_CreateInteractionLightTris( const idRenderEntityLocal *ent,
 									 const srfTriangles_t *tri, const idRenderLightLocal *light,
 									 const idMaterial *shader ) {
 
@@ -323,7 +323,7 @@ a triangle outside the light frustum is considered facing and the "fake triangle
 the outside of the dangling edge is also set to facing: cullInfo.facing[numFaces] = 1;
 =====================
 */
-static srfTriangles_t *R_CreateInteractionShadowVolume( const idRenderEntityLocal * ent, 
+static srfTriangles_t *R_CreateInteractionShadowVolume( const idRenderEntityLocal * ent,
 														const srfTriangles_t * tri, const idRenderLightLocal * light ) {
 	SCOPED_PROFILE_EVENT( "R_CreateInteractionShadowVolume" );
 
@@ -609,7 +609,7 @@ Relinks the interaction at the end of both the light and entity chains
 and adds the INTERACTION_EMPTY marker to the interactionTable.
 
 It is necessary to keep the empty interaction so when entities or lights move
-they can set all the interactionTable values to NULL. 
+they can set all the interactionTable values to NULL.
 ===============
 */
 void idInteraction::MakeEmpty() {
@@ -696,7 +696,7 @@ void idInteraction::CreateStaticInteraction() {
 		// determine the shader for this surface, possibly by skinning
 		// Note that this will be wrong if customSkin/customShader are
 		// changed after map load time without invalidating the interaction!
-		const idMaterial * const shader = R_RemapShaderBySkin( surf->shader, 
+		const idMaterial * const shader = R_RemapShaderBySkin( surf->shader,
 												entityDef->parms.customSkin, entityDef->parms.customShader );
 
 		if ( shader == NULL ) {

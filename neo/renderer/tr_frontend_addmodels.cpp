@@ -501,13 +501,13 @@ void R_AddSingleModel( viewEntity_t * vEntity ) {
 	//---------------------------
 	// add all the model surfaces
 	//---------------------------
-	int lod = model->LODByDistance(localViewOrigin);
+	int lod = model->LODsByDistance(localViewOrigin);
 	if (lod<0) {
 		return;
 	}
-	for ( int lodSurfaceNum = 0; lodSurfaceNum < model->LODNumSurfaces(lod); lodSurfaceNum++ ) {
-		const modelSurface_t *surf = model->LODSurface( lodSurfaceNum, lod );
-		int surfaceNum = model->LODSurfaceId(lodSurfaceNum,lod);
+	for ( int lodSurfaceNum = 0; lodSurfaceNum < model->LODsNumSurfaces(lod); lodSurfaceNum++ ) {
+		const modelSurface_t *surf = model->LODsSurface( lodSurfaceNum, lod );
+		int surfaceNum = model->LODsSurfaceId(lodSurfaceNum,lod);
 
 		// for debugging, only show a single surface at a time
 		if ( r_singleSurface.GetInteger() >= 0 && surfaceNum != r_singleSurface.GetInteger() ) {
