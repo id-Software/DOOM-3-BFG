@@ -600,9 +600,9 @@ static void R_CheckPortableExtensions() {
 		idLib::Error( "GL_ARB_draw_elements_base_vertex not available" );
 	}
 	// GL_ARB_vertex_program / GL_ARB_fragment_program
-	if ( !glConfig.fragmentProgramAvailable ) {
-		idLib::Error( "GL_ARB_fragment_program not available" );
-	}
+	// if ( !glConfig.fragmentProgramAvailable ) {
+	// 	idLib::Error( "GL_ARB_fragment_program not available" );
+	// }
 	// GLSL
 	if ( !glConfig.glslAvailable ) {
 		idLib::Error( "GLSL not available" );

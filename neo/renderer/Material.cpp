@@ -897,6 +897,12 @@ void idMaterial::ParseBlend( idLexer &src, shaderStage_t *stage ) {
 		return;
 	}
 
+    if (  !token.Icmp( "customLight" ) ) {
+        stage->lighting = SL_CUSTOM;
+        SetMaterialFlag( MF_CUSTOM_LIGHT_INTERACTION );
+        return;
+    }
+
 	srcBlend = NameToSrcBlendMode( token );
 
 	MatchToken( src, "," );
@@ -1613,7 +1619,6 @@ void idMaterial::ParseStage( idLexer &src, const textureRepeat_t trpDefault ) {
 			continue;
 		}
 
-
 		common->Warning( "unknown token '%s' in material '%s'", token.c_str(), GetName() );
 		SetMaterialFlag( MF_DEFAULTED );
 		return;
@@ -1625,6 +1630,7 @@ void idMaterial::ParseStage( idLexer &src, const textureRepeat_t trpDefault ) {
 		newStage.glslProgram = renderProgManager.FindGLSLProgram( GetName(), newStage.vertexProgram, newStage.fragmentProgram );
 		ss->newStage = (newShaderStage_t *)Mem_Alloc( sizeof( newStage ), TAG_MATERIAL );
 		*(ss->newStage) = newStage;
+	    ss->texture.image = ss->newStage->fragmentProgramImages[0];
 	}
 
 	// successfully parsed a stage
@@ -2253,7 +2259,7 @@ void idMaterial::ParseMaterial( idLexer &src ) {
 	// in temporary form
 	if ( cullType == CT_TWO_SIDED ) {
 		for ( i = 0 ; i < numStages ; i++ ) {
-			if ( pd->parseStages[i].lighting != SL_AMBIENT || pd->parseStages[i].texture.texgen != TG_EXPLICIT ) {
+			if ( pd->parseStages[i].lighting != SL_CUSTOM || pd->parseStages[i].lighting != SL_AMBIENT || pd->parseStages[i].texture.texgen != TG_EXPLICIT ) {
 				if ( cullType == CT_TWO_SIDED ) {
 					cullType = CT_FRONT_SIDED;
 					shouldCreateBackSides = true;
@@ -2424,6 +2430,8 @@ bool idMaterial::Parse( const char *text, const int textLength, bool allowBinary
 			pStage->drawStateBits |= GLS_DEPTHFUNC_LESS;
 		}else if (pStage->writeDepth){
 			pStage->drawStateBits |= GLS_DEPTHFUNC_LESS;
+		}else if (pStage->lighting == SL_CUSTOM){
+			pStage->drawStateBits |= GLS_DEPTHFUNC_EQUAL | GLS_DEPTHMASK;
 		} else if ( coverage == MC_TRANSLUCENT || pStage->ignoreAlphaTest ) {
 			// translucent surfaces can extend past the exactly marked depth buffer
 			pStage->drawStateBits |= GLS_DEPTHFUNC_LESS | GLS_DEPTHMASK;
@@ -2866,14 +2874,14 @@ bool idMaterial::SetDefaultText() {
 idMaterial::DefaultDefinition
 ===================
 */
-const char *idMaterial::DefaultDefinition() const {
+const char* idMaterial::DefaultDefinition() const {
 	return
-		"{\n"
-	"\t"	"{\n"
-	"\t\t"		"blend\tblend\n"
-	"\t\t"		"map\t\t_default\n"
-	"\t"	"}\n"
-		"}";
+			"{\n"
+			"\t" "{\n"
+			"\t\t" "blend\tblend\n"
+			"\t\t" "map\t\t_default\n"
+			"\t" "}\n"
+			"}";
 }
 
 
@@ -2953,6 +2961,7 @@ void idMaterial::SetFastPathImages() {
 		switch( surfaceStage->lighting ) {
 			case SL_COVERAGE:
 			case SL_AMBIENT:
+			case SL_CUSTOM:
 				break;
 			case SL_BUMP: {
 				if ( fastPathBumpImage ) {

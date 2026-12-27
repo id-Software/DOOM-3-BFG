@@ -183,7 +183,10 @@ static srfTriangles_t *R_CreateInteractionLightTris( const idRenderEntityLocal *
 
 	// it is debatable if non-shadowing lights should light back faces. we aren't at the moment
 	if ( r_lightAllBackFaces.GetBool() || light->lightShader->LightEffectsBackSides()
-			|| shader->ReceivesLightingOnBackSides() || ent->parms.noSelfShadow || ent->parms.noShadow  ) {
+			|| shader->ReceivesLightingOnBackSides()
+			|| ent->parms.noSelfShadow
+			|| ent->parms.noShadow
+			|| shader->TestMaterialFlag(MF_CUSTOM_LIGHT_INTERACTION) ){
 		includeBackFaces = true;
 	} else {
 		includeBackFaces = false;

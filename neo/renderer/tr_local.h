@@ -115,6 +115,16 @@ struct drawSurf_t {
 	volatile shadowVolumeState_t shadowVolumeState;
 };
 
+class idSort_drawSurf_t_by_material : public idSort_Quick<const drawSurf_t *, idSort_drawSurf_t_by_material> {
+public:
+	int Compare(const drawSurf_t * & a, const drawSurf_t* & b) const {
+		const unsigned long long addrA = reinterpret_cast<unsigned long long>(a->material);
+		const unsigned long long addrB = reinterpret_cast<unsigned long long>(b->material);
+
+		return (addrB > addrA) - (addrB < addrA);
+	}
+};
+
 // areas have references to hold all the lights and entities in them
 struct areaReference_t {
 	areaReference_t *		areaNext;				// chain in the area
@@ -308,7 +318,7 @@ struct viewLight_t {
 	idPlane					fogPlane;					// fog plane for backend fog volume rendering
 	idRenderMatrix			inverseBaseLightProject;	// the matrix for deforming the 'zeroOneCubeModel' to exactly cover the light volume in world space
 	const idMaterial *		lightShader;				// light shader used by backend
-	const float	*			 shaderRegisters;			// shader registers used by backend
+	const float	*			shaderRegisters;			// shader registers used by backend
 	idImage *				falloffImage;				// falloff image used by backend
 	idImage *				environmentMap;				// environment image used by backend
 	//idImage *				lutMap;						// LUT texture image used by backend
@@ -318,6 +328,7 @@ struct viewLight_t {
 	drawSurf_t *			localShadows;				// don't shadow local surfaces
 	drawSurf_t *			globalInteractions;			// get shadows from everything
 	drawSurf_t *			translucentInteractions;	// translucent interactions don't get shadows
+	drawSurf_t *			customInteractions;			// custom interactions don't get shadows
 
 	// R_AddSingleLight will build a chain of parameters here to setup shadow volumes
 	preLightShadowVolumeParms_t *	preLightShadowVolumes;

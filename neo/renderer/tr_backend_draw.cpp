@@ -717,7 +717,9 @@ static void RB_FillDepthBufferGeneric( const drawSurf_t * const * drawSurfs, int
 				newShaderStage_t *newStage = pStage->newStage;
 				if ( newStage != NULL ) {
 
-					renderProgManager.BindShader( newStage->glslProgram, newStage->glslProgram );
+				    if (renderProgManager.GetGLSLCurrentProgram(  )!=newStage->glslProgram) {
+				        renderProgManager.BindShader( newStage->glslProgram, newStage->glslProgram );
+				    }
 
 					for ( int j = 0; j < newStage->numVertexParms; j++ ) {
 						float parm[4];
@@ -746,8 +748,10 @@ static void RB_FillDepthBufferGeneric( const drawSurf_t * const * drawSurfs, int
 				// must render with less-equal for Z-Cull to work properly
 				assert( ( GL_GetCurrentState() & GLS_DEPTHFUNC_BITS ) == GLS_DEPTHFUNC_LESS );
 
+			    GL_State(GLS_COLORMASK|GLS_ALPHAMASK);
 				// draw it
 				RB_DrawElementsWithCounters( drawSurf );
+			    GL_State(~GLS_COLORMASK|~GLS_ALPHAMASK);
 
 				// clean up
 				RB_FinishStageTexturing( pStage, drawSurf );
@@ -863,6 +867,9 @@ static void RB_FillDepthBufferFast( drawSurf_t **drawSurfs, int numDrawSurfs ) {
 			numPerforatedSurfaces++;
 			continue;
 		}
+		if ( shader->TestMaterialFlag(MF_CUSTOM_LIGHT_INTERACTION)) {
+			continue;
+		}
 
 		// set polygon offset?
 
@@ -886,7 +893,7 @@ static void RB_FillDepthBufferFast( drawSurf_t **drawSurfs, int numDrawSurfs ) {
 		// draw it solid
 		RB_DrawElementsWithCounters( surf );
 
-		renderLog.CloseBlock();
+	    renderLog.CloseBlock(  );
 	}
 
 	// draw all perforated surfaces with the general code path
@@ -1058,6 +1065,195 @@ static void RB_SetupForFastPathInteractions( const idVec4 & diffuseColor, const 
 
 	SetFragmentParm( RENDERPARM_DIFFUSEMODIFIER, diffuseColor.ToFloatPtr() );
 	SetFragmentParm( RENDERPARM_SPECULARMODIFIER, specularColor.ToFloatPtr() );
+}
+
+
+/*
+=================
+RB_DrawSingleInteraction
+=================
+*/
+static void RB_RenderSingleCustomInteraction( const drawSurf_t * const surf ,const shaderStage_t* surfaceStage ) {
+
+    const idMaterial* shader = surf->material;
+    const float* regs = surf->shaderRegisters;
+    uint64 stageGLState = surfaceStage->drawStateBits;
+    // see if we are a new-style stage
+    newShaderStage_t* newStage = surfaceStage->newStage;
+    if ( newStage != NULL ) {
+        //--------------------------
+        //
+        // new style stages
+        //
+        //--------------------------
+        renderLog.OpenBlock( "New Shader Stage" );
+
+        //MF
+        // set privatePolygonOffset if necessary
+        if ( surfaceStage->privatePolygonOffset ) {
+            GL_PolygonOffset( r_offsetFactor.GetFloat( ), r_offsetUnits.GetFloat( ) * surfaceStage->privatePolygonOffset );
+            GL_State( GLS_POLYGON_OFFSET);
+        }
+
+
+        if (renderProgManager.GetGLSLCurrentProgram(  )!=newStage->glslProgram) {
+            renderProgManager.Unbind();
+            renderProgManager.BindShader( newStage->glslProgram, newStage->glslProgram );
+        }
+
+
+        // set the texture matrix if needed
+        RB_LoadShaderTextureMatrix( surf->shaderRegisters, &surfaceStage->texture );
+
+        RB_SetVertexColorParms( surfaceStage->vertexColor, surfaceStage->vertexColorMask );
+
+        for ( int j = 0; j < newStage->numVertexParms; j++ ) {
+            float parm[ 4 ];
+            parm[ 0 ] = regs[ newStage->vertexParms[ j ][ 0 ] ];
+            parm[ 1 ] = regs[ newStage->vertexParms[ j ][ 1 ] ];
+            parm[ 2 ] = regs[ newStage->vertexParms[ j ][ 2 ] ];
+            parm[ 3 ] = regs[ newStage->vertexParms[ j ][ 3 ] ];
+            SetVertexParm( ( renderParm_t )( RENDERPARM_USER + j ), parm );
+        }
+
+        // set rpEnableSkinning if the shader has optional support for skinning
+        if ( surf->jointCache && renderProgManager.ShaderHasOptionalSkinning( ) ) {
+            const idVec4 skinningParm( 1.0f );
+            SetVertexParm( RENDERPARM_ENABLE_SKINNING, skinningParm.ToFloatPtr( ) );
+        }
+
+        // bind texture units
+        for ( int j = 0; j < newStage->numFragmentProgramImages; j++ ) {
+            idImage* image = newStage->fragmentProgramImages[ j ];
+            if ( image != NULL ) {
+                GL_SelectTexture( j );
+                image->Bind( );
+            }
+        }
+
+        // draw it
+        RB_DrawElementsWithCounters( surf );
+
+        // unbind texture units
+        for ( int j = 0; j < newStage->numFragmentProgramImages; j++ ) {
+            idImage* image = newStage->fragmentProgramImages[ j ];
+            if ( image != NULL ) {
+                GL_SelectTexture( j );
+                globalImages->BindNull( );
+            }
+        }
+
+        // clear rpEnableSkinning if it was set
+        if ( surf->jointCache && renderProgManager.ShaderHasOptionalSkinning( ) ) {
+            const idVec4 skinningParm( 0.0f );
+            SetVertexParm( RENDERPARM_ENABLE_SKINNING, skinningParm.ToFloatPtr( ) );
+        }
+
+        GL_SelectTexture( 0 );
+        //renderProgManager.Unbind( );
+        //MF
+        // unset privatePolygonOffset if necessary
+        if ( surfaceStage->privatePolygonOffset ) {
+            GL_PolygonOffset( r_offsetFactor.GetFloat( ), r_offsetUnits.GetFloat( ) * shader->GetPolygonOffset( ) );
+        }
+        renderLog.CloseBlock( );
+    }
+    else {
+        //--------------------------
+        //
+        // old style stages
+        //
+        //--------------------------
+
+        // set the color
+        float color[ 4 ];
+        color[ 0 ] = regs[ surfaceStage->color.registers[ 0 ] ];
+        color[ 1 ] = regs[ surfaceStage->color.registers[ 1 ] ];
+        color[ 2 ] = regs[ surfaceStage->color.registers[ 2 ] ];
+        color[ 3 ] = regs[ surfaceStage->color.registers[ 3 ] ];
+
+        // skip the entire stage if an add would be black
+        if ( ( stageGLState & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS ) ) == ( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE )
+            && color[ 0 ] <= 0 && color[ 1 ] <= 0 && color[ 2 ] <= 0 ) {
+            return;
+            }
+
+        // skip the entire stage if a blend would be completely transparent
+        if ( ( stageGLState & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS ) ) == ( GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA )
+            && color[ 3 ] <= 0 ) {
+            return;
+            }
+
+        stageVertexColor_t svc = surfaceStage->vertexColor;
+
+        renderLog.OpenBlock( "Old Shader Stage" );
+        GL_Color( color );
+
+        if ( surf->space->isGuiSurface ) {
+            // Force gui surfaces to always be SVC_MODULATE
+            svc = SVC_MODULATE;
+
+            // use special shaders for bink cinematics
+            if ( surfaceStage->texture.cinematic ) {
+                if ( ( stageGLState & GLS_OVERRIDE ) != 0 ) {
+                    // This is a hack... Only SWF Guis set GLS_OVERRIDE
+                    // Old style guis do not, and we don't want them to use the new GUI renederProg
+                    renderProgManager.BindShader_BinkGUI( );
+                } else {
+                    renderProgManager.BindShader_Bink( );
+                }
+            } else {
+                if ( ( stageGLState & GLS_OVERRIDE ) != 0 ) {
+                    // This is a hack... Only SWF Guis set GLS_OVERRIDE
+                    // Old style guis do not, and we don't want them to use the new GUI renderProg
+                    renderProgManager.BindShader_GUI( );
+                } else {
+                    if ( surf->jointCache ) {
+                        renderProgManager.BindShader_TextureVertexColorSkinned( );
+                    } else {
+                        renderProgManager.BindShader_TextureVertexColor( );
+                    }
+                }
+            }
+        } else if ( ( surfaceStage->texture.texgen == TG_SCREEN ) || ( surfaceStage->texture.texgen == TG_SCREEN2 ) ) {
+            renderProgManager.BindShader_TextureTexGenVertexColor( );
+        } else if ( surfaceStage->texture.cinematic ) {
+            renderProgManager.BindShader_Bink( );
+        } else {
+            if ( surf->jointCache ) {
+                renderProgManager.BindShader_TextureVertexColorSkinned( );
+            } else {
+                renderProgManager .BindShader_TextureVertexColor( );
+            }
+        }
+
+        RB_SetVertexColorParms( svc, surfaceStage->vertexColorMask );
+
+        // bind the texture
+        RB_BindVariableStageImage( &surfaceStage->texture, regs );
+
+        // set privatePolygonOffset if necessary
+        if ( surfaceStage->privatePolygonOffset ) {
+            GL_PolygonOffset( r_offsetFactor.GetFloat( ), r_offsetUnits.GetFloat( ) * surfaceStage->privatePolygonOffset );
+           GL_State(GLS_POLYGON_OFFSET);
+        }
+
+        // set the state
+        //GL_State( stageGLState );
+
+        RB_PrepareStageTexturing( surfaceStage, surf );
+
+        // draw it
+        RB_DrawElementsWithCounters( surf );
+
+        RB_FinishStageTexturing( surfaceStage, surf );
+
+        // unset privatePolygonOffset if necessary
+        if ( surfaceStage->privatePolygonOffset ) {
+            GL_PolygonOffset( r_offsetFactor.GetFloat( ), r_offsetUnits.GetFloat( ) * shader->GetPolygonOffset( ) );
+        }
+        renderLog.CloseBlock( );
+    }
 }
 
 /*
@@ -1322,6 +1518,10 @@ static void RB_RenderInteractions( const drawSurf_t *surfList, const viewLight_t
 						// ignore ambient stages while drawing interactions
 						break;
 					}
+					case SL_CUSTOM: {
+						// ignore ambient stages while drawing interactions
+						break;
+					}
 					case SL_BUMP: {
 						// ignore stage that fails the condition
 						if ( !surfaceRegs[ surfaceStage->conditionRegister ] ) {
@@ -1384,8 +1584,195 @@ static void RB_RenderInteractions( const drawSurf_t *surfList, const viewLight_t
 		GL_DepthBoundsTest( vLight->scissorRect.zmin, vLight->scissorRect.zmax );
 	}
 
-	renderProgManager.Unbind();
+	//renderProgManager.Unbind();
 }
+
+/*
+==================
+RB_DrawCustomInteractions
+==================
+*/
+static void RB_RenderCustomInteractions(  const drawSurf_t *surfList, const viewLight_t * vLight, int depthFunc, bool performStencilTest, bool useLightDepthBounds ) {
+	if ( surfList == NULL ) {
+		return;
+	}
+
+	// change the scissor if needed, it will be constant across all the surfaces lit by the light
+	if ( !backEnd.currentScissor.Equals( vLight->scissorRect ) && r_useScissor.GetBool() ) {
+		GL_Scissor( backEnd.viewDef->viewport.x1 + vLight->scissorRect.x1,
+					backEnd.viewDef->viewport.y1 + vLight->scissorRect.y1,
+					vLight->scissorRect.x2 + 1 - vLight->scissorRect.x1,
+					vLight->scissorRect.y2 + 1 - vLight->scissorRect.y1 );
+		backEnd.currentScissor = vLight->scissorRect;
+	}
+
+	// perform setup here that will be constant for all interactions
+	if ( performStencilTest ) {
+		GL_State( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK | depthFunc | GLS_STENCIL_FUNC_EQUAL | GLS_STENCIL_MAKE_REF( STENCIL_SHADOW_TEST_VALUE ) | GLS_STENCIL_MAKE_MASK( STENCIL_SHADOW_MASK_VALUE ) );
+
+	} else {
+		GL_State( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK | depthFunc | GLS_STENCIL_FUNC_ALWAYS );
+	}
+
+	// some rare lights have multiple animating stages, loop over them outside the surface list
+	const idMaterial * lightShader = vLight->lightShader;
+	const float * lightRegs = vLight->shaderRegisters;
+
+	static const int MAX_INTERACTIONS_PER_LIGHT = 1024;
+	idStaticList< const drawSurf_t *, MAX_INTERACTIONS_PER_LIGHT > allSurfaces;
+	for ( const drawSurf_t * walk = surfList; walk != NULL; walk = walk->nextOnLight ) {
+
+		// make sure the triangle culling is done
+		if ( walk->shadowVolumeState != SHADOWVOLUME_DONE ) {
+			assert( walk->shadowVolumeState == SHADOWVOLUME_UNFINISHED || walk->shadowVolumeState == SHADOWVOLUME_DONE );
+
+			uint64 start = Sys_Microseconds();
+			while ( walk->shadowVolumeState == SHADOWVOLUME_UNFINISHED ) {
+				Sys_Yield();
+			}
+			uint64 end = Sys_Microseconds();
+
+			backEnd.pc.shadowMicroSec += end - start;
+		}
+	    allSurfaces.Append( walk );
+	}
+    allSurfaces.Sort( idSort_drawSurf_t_by_material() );
+
+	bool lightDepthBoundsDisabled = false;
+
+	for ( int lightStageNum = 0; lightStageNum < lightShader->GetNumStages(); lightStageNum++ ) {
+		const shaderStage_t	*lightStage = lightShader->GetStage( lightStageNum );
+
+		// ignore stages that fail the condition
+		if ( !lightRegs[ lightStage->conditionRegister ] ) {
+			continue;
+		}
+
+		const float lightScale = r_lightScale.GetFloat();
+		const idVec4 lightColor(
+			lightScale * lightRegs[ lightStage->color.registers[0] ],
+			lightScale * lightRegs[ lightStage->color.registers[1] ],
+			lightScale * lightRegs[ lightStage->color.registers[2] ],
+			lightRegs[ lightStage->color.registers[3] ] );
+		// apply the world-global overbright and the 2x factor for specular
+		//MF PBR
+		const idVec4 diffuseColor = lightColor * lightShader->GetDiffuseModifier();
+		idVec4 specularColor = lightColor * lightShader->GetSpecularModifier();
+		if( vLight->lightDef->parms.noSpecular ){ specularColor.Zero(); }
+
+		float lightTextureMatrix[16];
+		if ( lightStage->texture.hasMatrix ) {
+			RB_GetShaderTextureMatrix( lightRegs, &lightStage->texture, lightTextureMatrix );
+		}
+
+		// texture 1 will be the light falloff texture
+		GL_SelectTexture( INTERACTION_TEXUNIT_FALLOFF );
+		vLight->falloffImage->Bind();
+
+		// texture 2 will be the light projection texture
+		GL_SelectTexture( INTERACTION_TEXUNIT_PROJECTION );
+		lightStage->texture.image->Bind();
+
+		// texture 5 will be the enviroment cubemap texture
+		GL_SelectTexture( INTERACTION_TEXUNIT_ENVIRONMENT );
+		vLight->environmentMap->Bind();
+
+
+		// even if the space does not change between light stages, each light stage may need a different lightTextureMatrix baked in
+		backEnd.currentSpace = NULL;
+
+		for ( int sortedSurfNum = 0; sortedSurfNum < allSurfaces.Num(); sortedSurfNum++ ) {
+			const drawSurf_t * const surf = allSurfaces[ sortedSurfNum ];
+
+			const idMaterial * surfaceShader = surf->material;
+			const float * surfaceRegs = surf->shaderRegisters;
+
+			// change the MVP matrix, view/light origin and light projection vectors if needed
+			if ( surf->space != backEnd.currentSpace ) {
+				backEnd.currentSpace = surf->space;
+
+				// turn off the light depth bounds test if this model is rendered with a depth hack
+				if ( useLightDepthBounds ) {
+					if ( !surf->space->weaponDepthHack && surf->space->modelDepthHack == 0.0f ) {
+						if ( lightDepthBoundsDisabled ) {
+							GL_DepthBoundsTest( vLight->scissorRect.zmin, vLight->scissorRect.zmax );
+							lightDepthBoundsDisabled = false;
+						}
+					} else {
+						if ( !lightDepthBoundsDisabled ) {
+							GL_DepthBoundsTest( 0.0f, 0.0f );
+							lightDepthBoundsDisabled = true;
+						}
+					}
+				}
+
+				// model-view-projection
+				RB_SetMVP( surf->space->mvp );
+
+				//MF
+				// set model Matrix
+				float modelMatrixTranspose[16];
+				R_MatrixTranspose( surf->space->modelMatrix, modelMatrixTranspose );
+				SetVertexParms( RENDERPARM_MODELMATRIX_X,modelMatrixTranspose, 4 );
+
+				// tranform the light/view origin into model local space
+				idVec4 localLightOrigin( 0.0f );
+				idVec4 localViewOrigin( 1.0f );
+				R_GlobalPointToLocal( surf->space->modelMatrix, vLight->globalLightOrigin, localLightOrigin.ToVec3() );
+				R_GlobalPointToLocal( surf->space->modelMatrix, backEnd.viewDef->renderView.vieworg, localViewOrigin.ToVec3() );
+
+				// set the local light/view origin
+				SetVertexParm( RENDERPARM_LOCALLIGHTORIGIN, localLightOrigin.ToFloatPtr() );
+				SetVertexParm( RENDERPARM_LOCALVIEWORIGIN, localViewOrigin.ToFloatPtr() );
+
+				// transform the light project into model local space
+				idPlane lightProjection[4];
+				for ( int i = 0; i < 4; i++ ) {
+					R_GlobalPlaneToLocal( surf->space->modelMatrix, vLight->lightProject[i], lightProjection[i] );
+				}
+
+				// optionally multiply the local light projection by the light texture matrix
+				if ( lightStage->texture.hasMatrix ) {
+					RB_BakeTextureMatrixIntoTexgen( lightProjection, lightTextureMatrix );
+				}
+
+				// set the light projection
+				SetVertexParm( RENDERPARM_LIGHTPROJECTION_S, lightProjection[0].ToFloatPtr() );
+				SetVertexParm( RENDERPARM_LIGHTPROJECTION_T, lightProjection[1].ToFloatPtr() );
+				SetVertexParm( RENDERPARM_LIGHTPROJECTION_Q, lightProjection[2].ToFloatPtr() );
+				SetVertexParm( RENDERPARM_LIGHTFALLOFF_S, lightProjection[3].ToFloatPtr() );
+
+				RB_SetFragmentSurfaceParams(vLight,surf);
+			}
+
+			renderLog.OpenBlock( surf->material->GetName() );
+
+			for ( int surfaceStageNum = 0; surfaceStageNum < surfaceShader->GetNumStages(); surfaceStageNum++ ) {
+				const shaderStage_t	*surfaceStage = surfaceShader->GetStage( surfaceStageNum );
+
+			    if (surfaceStage->lighting!=SL_CUSTOM) {
+			        continue;
+			    }
+			    // check the enable condition
+			    if ( surfaceRegs[surfaceStage->conditionRegister] == 0 ) {
+			        continue;
+			    }
+
+			    // draw the final interaction
+			    RB_RenderSingleCustomInteraction(surf, surfaceStage );
+			}
+
+			renderLog.CloseBlock();
+		}
+	}
+
+	if ( useLightDepthBounds && lightDepthBoundsDisabled ) {
+		GL_DepthBoundsTest( vLight->scissorRect.zmin, vLight->scissorRect.zmax );
+	}
+
+	//renderProgManager.Unbind();
+}
+
 
 /*
 ==============================================================================================
@@ -1763,7 +2150,7 @@ static void RB_DrawInteractions() {
 			continue;
 		}
 
-		if ( vLight->localInteractions == NULL && vLight->globalInteractions == NULL && vLight->translucentInteractions == NULL ) {
+		if ( vLight->localInteractions == NULL && vLight->globalInteractions == NULL && vLight->translucentInteractions == NULL && vLight->customInteractions == NULL ) {
 			continue;
 		}
 
@@ -1830,6 +2217,11 @@ static void RB_DrawInteractions() {
 			renderLog.CloseBlock();
 		}
 
+	    if ( vLight->customInteractions != NULL ) {
+	        renderLog.OpenBlock( "Custom Light Interactions" );
+	        RB_RenderCustomInteractions( vLight->customInteractions, vLight, GLS_DEPTHFUNC_EQUAL, performStencilTest, useLightDepthBounds );
+	        renderLog.CloseBlock();
+	    }
 
 		if ( vLight->translucentInteractions != NULL && !r_skipTranslucent.GetBool() ) {
 			renderLog.OpenBlock( "Translucent Interactions" );
@@ -1893,8 +2285,8 @@ If we are rendering Guis, the drawSurf_t::sort value is a depth offset that can
 be multiplied by guiEye for polarity and screenSeparation for scale.
 =====================
 */
-static int RB_DrawShaderPasses( const drawSurf_t * const * const drawSurfs, const int numDrawSurfs,
-									const float guiStereoScreenOffset, const int stereoEye ) {
+static int RB_DrawShaderPasses( const drawSurf_t* const * const drawSurfs, const int numDrawSurfs,
+                                const float guiStereoScreenOffset, const int stereoEye ) {
 	// only obey skipAmbient if we are rendering a view
 	if ( backEnd.viewDef->viewEntitys && r_skipAmbient.GetBool() ) {
 		return numDrawSurfs;
@@ -1907,13 +2299,13 @@ static int RB_DrawShaderPasses( const drawSurf_t * const * const drawSurfs, cons
 
 	GL_SelectTexture( 0 );
 
-	backEnd.currentSpace = (const viewEntity_t *)1;	// using NULL makes /analyze think surf->space needs to be checked...
+	backEnd.currentSpace = ( const viewEntity_t* )1; // using NULL makes /analyze think surf->space needs to be checked...
 	float currentGuiStereoOffset = 0.0f;
 
 	int i = 0;
 	for ( ; i < numDrawSurfs; i++ ) {
-		const drawSurf_t * surf = drawSurfs[i];
-		const idMaterial * shader = surf->material;
+		const drawSurf_t* surf = drawSurfs[i];
+		const idMaterial* shader = surf->material;
 
 		if ( !shader->HasAmbient() ) {
 			continue;
@@ -1964,7 +2356,7 @@ static int RB_DrawShaderPasses( const drawSurf_t * const * const drawSurfs, cons
 			backEnd.currentSpace = surf->space;
 			currentGuiStereoOffset = thisGuiStereoOffset;
 
-			const viewEntity_t *space = backEnd.currentSpace;
+			const viewEntity_t* space = backEnd.currentSpace;
 
 			if ( guiStereoScreenOffset != 0.0f ) {
 				RB_SetMVPWithStereoOffset( space->mvp, currentGuiStereoOffset );
@@ -1991,14 +2383,14 @@ static int RB_DrawShaderPasses( const drawSurf_t * const * const drawSurfs, cons
 		// change the scissor if needed
 		if ( !backEnd.currentScissor.Equals( surf->scissorRect ) && r_useScissor.GetBool() ) {
 			GL_Scissor( backEnd.viewDef->viewport.x1 + surf->scissorRect.x1,
-						backEnd.viewDef->viewport.y1 + surf->scissorRect.y1,
-						surf->scissorRect.x2 + 1 - surf->scissorRect.x1,
-						surf->scissorRect.y2 + 1 - surf->scissorRect.y1 );
+			            backEnd.viewDef->viewport.y1 + surf->scissorRect.y1,
+			            surf->scissorRect.x2 + 1 - surf->scissorRect.x1,
+			            surf->scissorRect.y2 + 1 - surf->scissorRect.y1 );
 			backEnd.currentScissor = surf->scissorRect;
 		}
 
 		// get the expressions for conditionals / color / texcoords
-		const float	*regs = surf->shaderRegisters;
+		const float* regs = surf->shaderRegisters;
 
 		// set face culling appropriately
 		if ( surf->space->isGuiSurface ) {
@@ -2010,16 +2402,16 @@ static int RB_DrawShaderPasses( const drawSurf_t * const * const drawSurfs, cons
 		uint64 surfGLState = surf->extraGLState;
 
 		// set polygon offset if necessary
-		if ( shader->TestMaterialFlag(MF_POLYGONOFFSET) ) {
+		if ( shader->TestMaterialFlag( MF_POLYGONOFFSET ) ) {
 			GL_PolygonOffset( r_offsetFactor.GetFloat(), r_offsetUnits.GetFloat() * shader->GetPolygonOffset() );
 			surfGLState = GLS_POLYGON_OFFSET;
 		}
 
 		for ( int stage = 0; stage < shader->GetNumStages(); stage++ ) {
-			const shaderStage_t *pStage = shader->GetStage(stage);
+			const shaderStage_t* pStage = shader->GetStage( stage );
 
 			// check the enable condition
-			if ( regs[ pStage->conditionRegister ] == 0 ) {
+			if ( regs[pStage->conditionRegister] == 0 ) {
 				continue;
 			}
 
@@ -2039,7 +2431,7 @@ static int RB_DrawShaderPasses( const drawSurf_t * const * const drawSurfs, cons
 			}
 
 			// see if we are a new-style stage
-			newShaderStage_t *newStage = pStage->newStage;
+			newShaderStage_t* newStage = pStage->newStage;
 			if ( newStage != NULL ) {
 				//--------------------------
 				//
@@ -2050,7 +2442,7 @@ static int RB_DrawShaderPasses( const drawSurf_t * const * const drawSurfs, cons
 					continue;
 				}
 				renderLog.OpenBlock( "New Shader Stage" );
-//MF
+				//MF
 				// set privatePolygonOffset if necessary
 				if ( pStage->privatePolygonOffset ) {
 					GL_PolygonOffset( r_offsetFactor.GetFloat(), r_offsetUnits.GetFloat() * pStage->privatePolygonOffset );
@@ -2060,8 +2452,10 @@ static int RB_DrawShaderPasses( const drawSurf_t * const * const drawSurfs, cons
 
 				GL_State( stageGLState );
 
-
-				renderProgManager.BindShader( newStage->glslProgram, newStage->glslProgram );
+			    if (renderProgManager.GetGLSLCurrentProgram(  )!=newStage->glslProgram) {
+			        renderProgManager.Unbind();
+			        renderProgManager.BindShader( newStage->glslProgram, newStage->glslProgram );
+			    }
 
 				// set the texture matrix if needed
 				RB_LoadShaderTextureMatrix( surf->shaderRegisters, &pStage->texture );
@@ -2069,11 +2463,11 @@ static int RB_DrawShaderPasses( const drawSurf_t * const * const drawSurfs, cons
 
 				for ( int j = 0; j < newStage->numVertexParms; j++ ) {
 					float parm[4];
-					parm[0] = regs[ newStage->vertexParms[j][0] ];
-					parm[1] = regs[ newStage->vertexParms[j][1] ];
-					parm[2] = regs[ newStage->vertexParms[j][2] ];
-					parm[3] = regs[ newStage->vertexParms[j][3] ];
-					SetVertexParm( (renderParm_t)( RENDERPARM_USER + j ), parm );
+					parm[0] = regs[newStage->vertexParms[j][0]];
+					parm[1] = regs[newStage->vertexParms[j][1]];
+					parm[2] = regs[newStage->vertexParms[j][2]];
+					parm[3] = regs[newStage->vertexParms[j][3]];
+					SetVertexParm( ( renderParm_t )( RENDERPARM_USER + j ), parm );
 				}
 
 				// set rpEnableSkinning if the shader has optional support for skinning
@@ -2084,7 +2478,7 @@ static int RB_DrawShaderPasses( const drawSurf_t * const * const drawSurfs, cons
 
 				// bind texture units
 				for ( int j = 0; j < newStage->numFragmentProgramImages; j++ ) {
-					idImage * image = newStage->fragmentProgramImages[j];
+					idImage* image = newStage->fragmentProgramImages[j];
 					if ( image != NULL ) {
 						GL_SelectTexture( j );
 						image->Bind();
@@ -2096,7 +2490,7 @@ static int RB_DrawShaderPasses( const drawSurf_t * const * const drawSurfs, cons
 
 				// unbind texture units
 				for ( int j = 0; j < newStage->numFragmentProgramImages; j++ ) {
-					idImage * image = newStage->fragmentProgramImages[j];
+					idImage* image = newStage->fragmentProgramImages[j];
 					if ( image != NULL ) {
 						GL_SelectTexture( j );
 						globalImages->BindNull();
@@ -2110,8 +2504,8 @@ static int RB_DrawShaderPasses( const drawSurf_t * const * const drawSurfs, cons
 				}
 
 				GL_SelectTexture( 0 );
-				renderProgManager.Unbind();
-//MF
+				//renderProgManager.Unbind();
+				//MF
 				// unset privatePolygonOffset if necessary
 				if ( pStage->privatePolygonOffset ) {
 					GL_PolygonOffset( r_offsetFactor.GetFloat(), r_offsetUnits.GetFloat() * shader->GetPolygonOffset() );
@@ -2129,20 +2523,20 @@ static int RB_DrawShaderPasses( const drawSurf_t * const * const drawSurfs, cons
 
 			// set the color
 			float color[4];
-			color[0] = regs[ pStage->color.registers[0] ];
-			color[1] = regs[ pStage->color.registers[1] ];
-			color[2] = regs[ pStage->color.registers[2] ];
-			color[3] = regs[ pStage->color.registers[3] ];
+			color[0] = regs[pStage->color.registers[0]];
+			color[1] = regs[pStage->color.registers[1]];
+			color[2] = regs[pStage->color.registers[2]];
+			color[3] = regs[pStage->color.registers[3]];
 
 			// skip the entire stage if an add would be black
 			if ( ( stageGLState & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS ) ) == ( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE )
-				&& color[0] <= 0 && color[1] <= 0 && color[2] <= 0 ) {
+			     && color[0] <= 0 && color[1] <= 0 && color[2] <= 0 ) {
 				continue;
 			}
 
 			// skip the entire stage if a blend would be completely transparent
 			if ( ( stageGLState & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS ) ) == ( GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA )
-				&& color[3] <= 0 ) {
+			     && color[3] <= 0 ) {
 				continue;
 			}
 
@@ -2288,7 +2682,7 @@ Dual texture together the falloff and projection texture with a blend
 mode to the framebuffer, instead of interacting with the surface texture
 =====================
 */
-static void RB_BlendLight( const drawSurf_t *drawSurfs, const drawSurf_t *drawSurfs2, const viewLight_t * vLight ) {
+static void RB_BlendLight( const drawSurf_t *drawSurfs, const drawSurf_t *drawSurfs2,  const drawSurf_t *drawSurfs3,  const viewLight_t * vLight ) {
 	if ( drawSurfs == NULL ) {
 		return;
 	}
@@ -2334,6 +2728,7 @@ static void RB_BlendLight( const drawSurf_t *drawSurfs, const drawSurf_t *drawSu
 		GL_Color( lightColor );
 		RB_T_BlendLight( drawSurfs, vLight );
 		RB_T_BlendLight( drawSurfs2, vLight );
+		RB_T_BlendLight( drawSurfs3, vLight );
 	}
 
 	GL_SelectTexture( 1 );
@@ -2400,6 +2795,10 @@ static void RB_T_BasicFog( const drawSurf_t *drawSurfs, const idPlane fogPlanes[
 			backEnd.currentSpace = ( inverseBaseLightProject == NULL ) ? drawSurf->space : NULL;
 		}
 
+	    if (drawSurf->material && !drawSurf->material->ReceivesFog(  )) {
+	        continue;
+	    }
+
 		if ( drawSurf->jointCache ) {
 			renderProgManager.BindShader_FogSkinned();
 		} else {
@@ -2415,7 +2814,7 @@ static void RB_T_BasicFog( const drawSurf_t *drawSurfs, const idPlane fogPlanes[
 RB_FogPass
 ==================
 */
-static void RB_FogPass( const drawSurf_t * drawSurfs,  const drawSurf_t * drawSurfs2, const viewLight_t * vLight ) {
+static void RB_FogPass( const drawSurf_t * drawSurfs,  const drawSurf_t * drawSurfs2,  const drawSurf_t * drawSurfs3, const viewLight_t * vLight ) {
 	renderLog.OpenBlock( vLight->lightShader->GetName() );
 
 	// find the current color and density of the fog
@@ -2486,6 +2885,7 @@ static void RB_FogPass( const drawSurf_t * drawSurfs,  const drawSurf_t * drawSu
 	GL_State( GLS_DEPTHMASK | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA | GLS_DEPTHFUNC_EQUAL );
 	RB_T_BasicFog( drawSurfs, fogPlanes, NULL );
 	RB_T_BasicFog( drawSurfs2, fogPlanes, NULL );
+    RB_T_BasicFog( drawSurfs3, fogPlanes, NULL );
 
 	// the light frustum bounding planes aren't in the depth buffer, so use depthfunc_less instead
 	// of depthfunc_equal
@@ -2526,9 +2926,9 @@ static void RB_FogAllLights() {
 
 	for ( viewLight_t * vLight = backEnd.viewDef->viewLights; vLight != NULL; vLight = vLight->next ) {
 		if ( vLight->lightShader->IsFogLight() ) {
-			RB_FogPass( vLight->globalInteractions, vLight->localInteractions, vLight );
+			RB_FogPass( vLight->globalInteractions, vLight->localInteractions, vLight->customInteractions, vLight );
 		} else if ( vLight->lightShader->IsBlendLight() ) {
-			RB_BlendLight( vLight->globalInteractions, vLight->localInteractions, vLight );
+			RB_BlendLight( vLight->globalInteractions, vLight->localInteractions,vLight->customInteractions, vLight );
 		}
 	}
 
@@ -2933,6 +3333,8 @@ RB_PostProcess
 */
 extern idCVar rs_enable;
 void RB_PostProcess( const void * data ) {
+
+    renderLog.OpenBlock( "RB_PostProcess" );
 
 	// only do the post process step if resolution scaling is enabled. Prevents the unnecessary copying of the framebuffer and
 	// corresponding full screen quad pass.

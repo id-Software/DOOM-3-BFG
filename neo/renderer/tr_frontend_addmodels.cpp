@@ -773,7 +773,9 @@ void R_AddSingleModel( viewEntity_t * vEntity ) {
 					// Determine which linked list to add the light surface to.
 					// There will only be localSurfaces if the light casts shadows and
 					// there are surfaces with NOSELFSHADOW.
-					if ( shader->Coverage() == MC_TRANSLUCENT ) {
+					if (shader->TestMaterialFlag( MF_CUSTOM_LIGHT_INTERACTION )) {
+						lightDrawSurf->linkChain = &vLight->customInteractions;
+					}else if ( shader->Coverage() == MC_TRANSLUCENT ) {
 						lightDrawSurf->linkChain = &vLight->translucentInteractions;
 					} else if ( !lightDef->parms.noShadows && shader->TestMaterialFlag( MF_NOSELFSHADOW ) ) {
 						lightDrawSurf->linkChain = &vLight->localInteractions;
